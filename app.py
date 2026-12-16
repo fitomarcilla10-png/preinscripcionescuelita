@@ -1,0 +1,134 @@
+from datetime import date, datetime
+from pathlib import Path
+import pandas as pd
+import streamlit as st
+
+st.set_page_config(
+    page_title="Preinscripción 2027 | Escuela de Básquet Pico Truncado",
+    page_icon="🏀",
+    layout="centered",
+)
+
+DATA_DIR = Path("data")
+DATA_DIR.mkdir(exist_ok=True)
+CSV_PATH = DATA_DIR / "preinscripciones_2027.csv"
+
+COLUMNS = [
+    "Fecha Registro",
+    "Apellido y Nombre",
+    "Fecha de Nacimiento",
+    "DNI",
+    "Categoría 2027",
+    "Situación",
+    "Tutor Responsable",
+    "Teléfono Tutor",
+    "Obra Social",
+    "Observaciones Médicas",
+    "Disponibilidad Horaria",
+]
+
+
+def load_data() -> pd.DataFrame:
+    if CSV_PATH.exists():
+        return pd.read_csv(CSV_PATH, dtype=str).fillna("")
+    return pd.DataFrame(columns=COLUMNS)
+
+
+def save_submission(row: dict) -> None:
+    df = load_data()
+    new_df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
+    new_df.to_csv(CSV_PATH, index=False)
+
+
+def suggest_category(birth_date: date) -> str:
+    year = birth_date.year
+    if year >= 2016:
+        return "U11"
+    if year in (2014, 2015):
+        return "U13"
+    if year in (2012, 2013):
+        return "U15"
+    return "U17"
+
+
+st.title("🏀 Escuela de Básquet de Pico Truncado")
+st.subheader("Preinscripción Temporada 2027 (Categorías U11 a U17)")
+
+st.info(
+    "📅 **Fechas clave:** Actividades recreativas e inscripción presencial del **27 al 29 de enero**. "
+    "Inicio de entrenamientos: **1 de febrero de 2027**."
+)
+
+st.markdown(
+    "Completá los datos del jugador o jugadora para reservar su lugar y organizar "
+    "los horarios de entrenamiento por categoría."
+)
+
+with st.form("form_preinscripcion", clear_on_submit=True):
+    col1, col2 = st.columns(2)
+    with col1:
+        nombre_jugador = st.text_input("Apellido y Nombre del jugador/a *")
+        dni = st.text_input("DNI (sin puntos) *")
+        situacion = st.selectbox(
+            "Situación *",
+            ["Continúa del año pasado", "Nuevo ingreso"],
+        )
+    with col2:
+        fecha_nac = st.date_input(
+            "Fecha de nacimiento *",
+            value=date(2015, 6, 15),
+            min_value=date(2009, 1, 1),
+            max_value=date(2020, 12, 31),
+            format="DD/MM/YYYY",
+        )
+        cat_sugerida = suggest_category(fecha_nac)
+        categorias = ["U11", "U13", "U15", "U17"]
+        categoria = st.selectbox(
+            "Categoría 2027 *",
+            categorias,
+            index=categorias.index(cat_sugerida),
+        )
+        disponibilidad = st.selectbox(
+            "Preferencia horaria",
+            ["Sin preferencia", "Turno tarde temprano", "Turno tarde-noche"],
+        )
+
+    st.divider()
+    col3, col4 = st.columns(2)
+    with col3:
+        tutor = st.text_input("Nombre y Apellido de madre/padre/tutor *")
+        obra_social = st.text_input("Obra social (o 'Sin obra social')")
+    with col4:
+        telefono = st.text_input("Teléfono / WhatsApp de contacto *")
+        obs_medicas = st.text_input("Observaciones médicas o alergias (opcional)")
+
+    acepta = st.checkbox(
+        "Confirmo que los datos son correctos y me comprometo a presentar apto físico vigente y fotocopia de DNI en la inscripción presencial."
+    )
+
+    submitted = st.form_submit_button("Enviar Preinscripción", type="primary", use_container_width=True)
+
+    if submitted:
+        if not (nombre_jugador.strip() and dni.strip() and tutor.strip() and telefono.strip()):
+            st.error("Por favor completá todos los campos obligatorios marcados con *.")
+        elif not acepta:
+            st.warning("Marcá la casilla de confirmación antes de enviar.")
+        else:
+            registro = {
+                "Fecha Registro": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                "Apellido y Nombre": nombre_jugador.strip(),
+                "Fecha de Nacimiento": fecha_nac.strftime("%d/%m/%Y"),
+                "DNI": dni.strip(),
+                "Categoría 2027": categoria,
+                "Situación": situacion,
+                "Tutor Responsable": tutor.strip(),
+                "Teléfono Tutor": telefono.strip(),
+                "Obra Social": obra_social.strip() or "No informada",
+                "Observaciones Médicas": obs_medicas.strip() or "Ninguna",
+                "Disponibilidad Horaria": disponibilidad,
+            }
+            save_submission(registro)
+            st.success(
+                f"✅ ¡Preinscripción registrada para **{nombre_jugador.strip()}** ({categoria})! "
+                "Te esperamos del 27 al 29 de enero."
+            )
