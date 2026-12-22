@@ -12,6 +12,9 @@ st.set_page_config(
     layout="centered",
 )
 
+APP_DIR = Path(__file__).parent
+COVER_PATH = APP_DIR / "assets" / "portada_2027.jpg"
+
 DATA_DIR = Path("data")
 RECEIPTS_DIR = DATA_DIR / "comprobantes"
 DATA_DIR.mkdir(exist_ok=True)
@@ -211,120 +214,146 @@ def render_payment_box(show_note: bool = True) -> None:
         )
 
 
-st.title("🏀 Escuela de Básquet de Pico Truncado")
-st.subheader("Preinscripción Temporada 2027 — Todas las categorías")
+def render_home_page() -> None:
+    if COVER_PATH.exists():
+        st.image(str(COVER_PATH), use_container_width=True)
+    else:
+        st.title("🏀 Escuela de Básquet de Pico Truncado")
+        st.subheader("¡Reservá tu vacante 2027!")
 
-st.info(
-    "📅 **Fechas clave:** Actividades recreativas e inscripción presencial del **27 al 29 de enero**. "
-    "Inicio de entrenamientos: **1 de febrero de 2027**."
-)
+    st.write("")
+    if st.button("🏀 Preinscripción 2027", type="primary", use_container_width=True):
+        st.session_state["pagina"] = "preinscripcion"
+        st.rerun()
 
-render_payment_box()
 
-st.divider()
-st.markdown("### 2️⃣ Completá y enviá tu planilla de preinscripción")
-st.markdown(
-    "Seleccioná la fecha de nacimiento para asignar la categoría automáticamente y luego completá el resto de los datos."
-)
+def render_registration_page() -> None:
+    if st.button("⬅️ Volver al inicio"):
+        st.session_state["pagina"] = "inicio"
+        st.rerun()
 
-col_date, col_cat = st.columns(2)
-with col_date:
-    fecha_nac = st.date_input(
-        "Fecha de nacimiento *",
-        value=date(2015, 6, 15),
-        min_value=date(1950, 1, 1),
-        max_value=date.today(),
-        format="DD/MM/YYYY",
-    )
-categoria_auto = assign_category(fecha_nac)
-with col_cat:
-    st.markdown("**Categoría 2027 (automática)**")
-    st.success(f"🏀 **{categoria_auto}**")
+    st.title("🏀 Escuela de Básquet de Pico Truncado")
+    st.subheader("Preinscripción Temporada 2027 — Todas las categorías")
 
-with st.form("form_preinscripcion", clear_on_submit=True):
-    col1, col2 = st.columns(2)
-    with col1:
-        nombre_jugador = st.text_input("Apellido y Nombre del jugador/a *")
-        dni = st.text_input("DNI (sin puntos) *")
-        rama = st.radio("Rama *", ["Masculino", "Femenino"], horizontal=True)
-    with col2:
-        situacion = st.selectbox(
-            "Situación *",
-            ["Continúa del año pasado", "Nuevo ingreso"],
-        )
-        turno_escuela = st.selectbox(
-            "Probable turno de escuela *",
-            [
-                "MAÑANA",
-                "TARDE",
-                "NOCHE",
-                "MIXTO(MAÑANA-TARDE)",
-                "MIXTO(TARDE-NOCHE)",
-                "MIXTO(MAÑANA-NOCHE)",
-            ],
-        )
-        disponibilidad = st.selectbox(
-            "Preferencia horaria",
-            ["Sin preferencia", "Turno tarde temprano", "Turno tarde-noche"],
-        )
-
-    st.divider()
-    st.markdown("**Estado de pago de la cuota de enero ($ 15.000)**")
-    col_pago, col_file = st.columns(2)
-    with col_pago:
-        pago_cuota = st.radio(
-            "¿Ya abonaste la cuota de socio de enero? *",
-            ["No / Pendiente", "Sí"],
-            horizontal=True,
-        )
-    with col_file:
-        comprobante = st.file_uploader(
-            "Subir foto o PDF del comprobante (opcional)",
-            type=["jpg", "jpeg", "png", "pdf"],
-        )
-
-    st.divider()
-    col3, col4 = st.columns(2)
-    with col3:
-        tutor = st.text_input("Nombre y Apellido de madre/padre/tutor (o contacto) *")
-        obra_social = st.text_input("Obra social (o 'Sin obra social')")
-    with col4:
-        telefono = st.text_input("Teléfono / WhatsApp de contacto *")
-        obs_medicas = st.text_input("Observaciones médicas o alergias (opcional)")
-
-    acepta = st.checkbox(
-        "Confirmo que los datos son correctos y me comprometo a presentar apto físico vigente y fotocopia de DNI en la inscripción presencial."
+    st.info(
+        "📅 **Fechas clave:** Actividades recreativas e inscripción presencial del **27 al 29 de enero**. "
+        "Inicio de entrenamientos: **1 de febrero de 2027**."
     )
 
-    submitted = st.form_submit_button("Enviar Preinscripción", type="primary", use_container_width=True)
+    render_payment_box()
 
-    if submitted:
-        if not (nombre_jugador.strip() and dni.strip() and tutor.strip() and telefono.strip()):
-            st.error("Por favor completá todos los campos obligatorios marcados con *.")
-        elif not acepta:
-            st.warning("Marcá la casilla de confirmación antes de enviar.")
-        else:
-            comprobante_ref = save_receipt(comprobante, dni.strip(), categoria_auto)
-            registro = {
-                "Fecha Registro": datetime.now().strftime("%d/%m/%Y %H:%M"),
-                "Apellido y Nombre": nombre_jugador.strip(),
-                "Fecha de Nacimiento": fecha_nac.strftime("%d/%m/%Y"),
-                "DNI": dni.strip(),
-                "Rama": rama,
-                "Categoría 2027": categoria_auto,
-                "Situación": situacion,
-                "Probable Turno de Escuela": turno_escuela,
-                "Pagó Cuota Enero ($ 15.000)": pago_cuota,
-                "Comprobante Pago": comprobante_ref,
-                "Tutor Responsable": tutor.strip(),
-                "Teléfono Tutor": telefono.strip(),
-                "Obra Social": obra_social.strip() or "No informada",
-                "Observaciones Médicas": obs_medicas.strip() or "Ninguna",
-                "Disponibilidad Horaria": disponibilidad,
-            }
-            destino = save_submission(registro)
-            detalle = " (ya cargada en la Planilla Maestra)" if destino == "sheet" else ""
-            st.success(
-                f"✅ ¡Preinscripción registrada para **{nombre_jugador.strip()}** "
-                f"({categoria_auto} - {rama}){detalle}! Te esperamos del 27 al 29 de enero."
+    st.divider()
+    st.markdown("### 2️⃣ Completá y enviá tu planilla de preinscripción")
+    st.markdown(
+        "Seleccioná la fecha de nacimiento para asignar la categoría automáticamente y luego completá el resto de los datos."
+    )
+
+    col_date, col_cat = st.columns(2)
+    with col_date:
+        fecha_nac = st.date_input(
+            "Fecha de nacimiento *",
+            value=date(2015, 6, 15),
+            min_value=date(1950, 1, 1),
+            max_value=date.today(),
+            format="DD/MM/YYYY",
+        )
+    categoria_auto = assign_category(fecha_nac)
+    with col_cat:
+        st.markdown("**Categoría 2027 (automática)**")
+        st.success(f"🏀 **{categoria_auto}**")
+
+    with st.form("form_preinscripcion", clear_on_submit=True):
+        col1, col2 = st.columns(2)
+        with col1:
+            nombre_jugador = st.text_input("Apellido y Nombre del jugador/a *")
+            dni = st.text_input("DNI (sin puntos) *")
+            rama = st.radio("Rama *", ["Masculino", "Femenino"], horizontal=True)
+        with col2:
+            situacion = st.selectbox(
+                "Situación *",
+                ["Continúa del año pasado", "Nuevo ingreso"],
             )
+            turno_escuela = st.selectbox(
+                "Probable turno de escuela *",
+                [
+                    "MAÑANA",
+                    "TARDE",
+                    "NOCHE",
+                    "MIXTO(MAÑANA-TARDE)",
+                    "MIXTO(TARDE-NOCHE)",
+                    "MIXTO(MAÑANA-NOCHE)",
+                ],
+            )
+            disponibilidad = st.selectbox(
+                "Preferencia horaria",
+                ["Sin preferencia", "Turno tarde temprano", "Turno tarde-noche"],
+            )
+
+        st.divider()
+        st.markdown("**Estado de pago de la cuota de enero ($ 15.000)**")
+        col_pago, col_file = st.columns(2)
+        with col_pago:
+            pago_cuota = st.radio(
+                "¿Ya abonaste la cuota de socio de enero? *",
+                ["No / Pendiente", "Sí"],
+                horizontal=True,
+            )
+        with col_file:
+            comprobante = st.file_uploader(
+                "Subir foto o PDF del comprobante (opcional)",
+                type=["jpg", "jpeg", "png", "pdf"],
+            )
+
+        st.divider()
+        col3, col4 = st.columns(2)
+        with col3:
+            tutor = st.text_input("Nombre y Apellido de madre/padre/tutor (o contacto) *")
+            obra_social = st.text_input("Obra social (o 'Sin obra social')")
+        with col4:
+            telefono = st.text_input("Teléfono / WhatsApp de contacto *")
+            obs_medicas = st.text_input("Observaciones médicas o alergias (opcional)")
+
+        acepta = st.checkbox(
+            "Confirmo que los datos son correctos y me comprometo a presentar apto físico vigente y fotocopia de DNI en la inscripción presencial."
+        )
+
+        submitted = st.form_submit_button("Enviar Preinscripción", type="primary", use_container_width=True)
+
+        if submitted:
+            if not (nombre_jugador.strip() and dni.strip() and tutor.strip() and telefono.strip()):
+                st.error("Por favor completá todos los campos obligatorios marcados con *.")
+            elif not acepta:
+                st.warning("Marcá la casilla de confirmación antes de enviar.")
+            else:
+                comprobante_ref = save_receipt(comprobante, dni.strip(), categoria_auto)
+                registro = {
+                    "Fecha Registro": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                    "Apellido y Nombre": nombre_jugador.strip(),
+                    "Fecha de Nacimiento": fecha_nac.strftime("%d/%m/%Y"),
+                    "DNI": dni.strip(),
+                    "Rama": rama,
+                    "Categoría 2027": categoria_auto,
+                    "Situación": situacion,
+                    "Probable Turno de Escuela": turno_escuela,
+                    "Pagó Cuota Enero ($ 15.000)": pago_cuota,
+                    "Comprobante Pago": comprobante_ref,
+                    "Tutor Responsable": tutor.strip(),
+                    "Teléfono Tutor": telefono.strip(),
+                    "Obra Social": obra_social.strip() or "No informada",
+                    "Observaciones Médicas": obs_medicas.strip() or "Ninguna",
+                    "Disponibilidad Horaria": disponibilidad,
+                }
+                destino = save_submission(registro)
+                detalle = " (ya cargada en la Planilla Maestra)" if destino == "sheet" else ""
+                st.success(
+                    f"✅ ¡Preinscripción registrada para **{nombre_jugador.strip()}** "
+                    f"({categoria_auto} - {rama}){detalle}! Te esperamos del 27 al 29 de enero."
+                )
+
+
+st.session_state.setdefault("pagina", "inicio")
+
+if st.session_state["pagina"] == "inicio":
+    render_home_page()
+else:
+    render_registration_page()
