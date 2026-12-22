@@ -1,7 +1,9 @@
+import base64
 from datetime import date, datetime
 from pathlib import Path
 import re
 import pandas as pd
+import requests
 import streamlit as st
 
 st.set_page_config(
@@ -28,8 +30,8 @@ MP_URL = (
 DEFAULT_SHEET_ID = "1a1CX9AqhZzT7l29ZKNmEogUyZEDTeoQm1k7DaTSefTs"
 DEFAULT_TAB_NAME = "Preinscripciones"
 
-# ID de la carpeta 01_Inscripciones_y_Legajos en Google Drive (para guardar comprobantes)
-DEFAULT_DRIVE_FOLDER_ID = "1JiO8MmKK8t8I-6J4MPUdU3p9_hKfoRCK"
+# URL del Web App de Google Apps Script (/exec) para subir fotos/PDF con tu propia cuota de Drive
+DEFAULT_UPLOAD_WEBHOOK_URL = ""
 
 COLUMNS = [
     "Fecha Registro",
@@ -76,8 +78,9 @@ def safe_filename(text: str) -> str:
 
 
 def save_receipt(uploaded_file, dni: str, categoria: str) -> str:
-    """Guarda la foto/PDF del comprobante localmente y, si hay credenciales,
-    lo sube a la carpeta de Google Drive devolviendo el enlace directo.
+    """Guarda la foto/PDF del comprobante localmente y, si está configurado
+    DRIVE_UPLOAD_WEBHOOK_URL (Google Apps Script), lo sube usando tu propia
+    cuota de Google Drive y devuelve el enlace directo.
     """
     if uploaded_file is None:
         return "No adjuntado"
@@ -90,33 +93,37 @@ def save_receipt(uploaded_file, dni: str, categoria: str) -> str:
     local_path = RECEIPTS_DIR / fname
     local_path.write_bytes(file_bytes)
 
-    creds = get_google_credentials()
-    if creds is None:
+    webhook_url = (
+        st.secrets.get("DRIVE_UPLOAD_WEBHOOK_URL", DEFAULT_UPLOAD_WEBHOOK_URL)
+        if hasattr(st, "secrets")
+        else DEFAULT_UPLOAD_WEBHOOK_URL
+    ).strip()
+
+    if webhook_url:
+        try:
+            payload = {
+                "fileName": fname,
+                "mimeType": uploaded_file.type or "application/octet-stream",
+                "content": base64.b64encode(file_bytes).decode("ascii"),
+            }
+            resp = requests.post(webhook_url, json=payload, timeout=30)
+            resp.raise_for_status()
+            data = resp.json()
+            if data.get("ok") and data.get("url"):
+                return data["url"]
+            st.warning(
+                f"El comprobante se guardó localmente, pero Google Drive devolvió un error ({data.get('error', 'sin detalle')})."
+            )
+        except Exception as exc:
+            st.warning(
+                f"El comprobante se guardó localmente, pero no se pudo subir a Google Drive ({exc})."
+            )
         return f"Local: {fname}"
 
-    try:
-        from googleapiclient.discovery import build
-        from googleapiclient.http import MediaInMemoryUpload
-
-        folder_id = st.secrets.get("GOOGLE_DRIVE_FOLDER_ID", DEFAULT_DRIVE_FOLDER_ID)
-        drive_service = build("drive", "v3", credentials=creds)
-        media = MediaInMemoryUpload(
-            file_bytes,
-            mimetype=uploaded_file.type or "application/octet-stream",
-            resumable=False,
-        )
-        meta = {"name": fname, "parents": [folder_id]}
-        created = (
-            drive_service.files()
-            .create(body=meta, media_body=media, fields="id, webViewLink")
-            .execute()
-        )
-        return created.get("webViewLink", fname)
-    except Exception as exc:
-        st.warning(
-            f"El comprobante se guardó localmente, pero no se pudo subir a Google Drive ({exc})."
-        )
-        return f"Local: {fname}"
+    st.info(
+        "El comprobante se guardó localmente. Para subirlo automáticamente a tu Drive sin límite de cuota de cuenta de servicio, configurá `DRIVE_UPLOAD_WEBHOOK_URL` en **Settings > Secrets** (ver `google_apps_script_comprobantes.gs`)."
+    )
+    return f"Local: {fname}"
 
 
 def save_to_google_sheet(row: dict) -> bool:
