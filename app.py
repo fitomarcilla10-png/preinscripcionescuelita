@@ -145,8 +145,8 @@ def save_to_google_sheet(row: dict) -> bool:
         ws.append_row(COLUMNS, value_input_option="USER_ENTERED")
 
     existing_headers = ws.row_values(1)
-    if not existing_headers:
-        ws.append_row(COLUMNS, value_input_option="USER_ENTERED")
+    if existing_headers != COLUMNS:
+        ws.update(range_name="A1", values=[COLUMNS])
 
     ws.append_row([row[col] for col in COLUMNS], value_input_option="USER_ENTERED")
     return True
