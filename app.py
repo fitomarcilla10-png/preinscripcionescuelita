@@ -70,22 +70,22 @@ def assign_category(birth_date: date) -> str:
 
 
 def render_payment_box(show_note: bool = True) -> None:
-    st.markdown("### 💳 Cuota de Socio Enero 2027 — $ 15.000")
+    st.markdown("### 1️⃣ Cuota de Socio Enero 2027 — $ 15.000")
     st.markdown(
         "Abonando la cuota de socio durante enero podés contar con horarios para "
         "**ir al club a tirar** cuando esté abierto o **pedir la llave** *(siempre acompañado por un mayor)*."
     )
     if MP_URL:
         st.link_button(
-            "Pagar $ 15.000 con Mercado Pago",
+            "💳 Pagar $ 15.000 con Mercado Pago",
             MP_URL,
             type="primary",
             use_container_width=True,
         )
         if show_note:
             st.caption(
-                "Al hacer clic serás redirigido a Mercado Pago en una pestaña nueva. "
-                "Luego enviá el comprobante por WhatsApp."
+                "Al hacer clic se abrirá Mercado Pago en una pestaña nueva. "
+                "Luego volvé acá para completar y enviar tu planilla."
             )
     else:
         st.warning(
@@ -102,6 +102,10 @@ st.info(
     "Inicio de entrenamientos: **1 de febrero de 2027**."
 )
 
+render_payment_box()
+
+st.divider()
+st.markdown("### 2️⃣ Completá y enviá tu planilla de preinscripción")
 st.markdown(
     "Seleccioná la fecha de nacimiento para asignar la categoría automáticamente y luego completá el resto de los datos."
 )
@@ -188,6 +192,3 @@ with st.form("form_preinscripcion", clear_on_submit=True):
                 f"✅ ¡Preinscripción registrada para **{nombre_jugador.strip()}** "
                 f"({categoria_auto} - {rama})! Te esperamos del 27 al 29 de enero."
             )
-
-st.divider()
-render_payment_box()
