@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from pathlib import Path
+import re
 import pandas as pd
 import streamlit as st
 
@@ -10,7 +11,9 @@ st.set_page_config(
 )
 
 DATA_DIR = Path("data")
+RECEIPTS_DIR = DATA_DIR / "comprobantes"
 DATA_DIR.mkdir(exist_ok=True)
+RECEIPTS_DIR.mkdir(exist_ok=True)
 CSV_PATH = DATA_DIR / "preinscripciones_2027.csv"
 
 # Link de pago de Mercado Pago ($ 15.000)
@@ -25,6 +28,9 @@ MP_URL = (
 DEFAULT_SHEET_ID = "1a1CX9AqhZzT7l29ZKNmEogUyZEDTeoQm1k7DaTSefTs"
 DEFAULT_TAB_NAME = "Preinscripciones"
 
+# ID de la carpeta 01_Inscripciones_y_Legajos en Google Drive (para guardar comprobantes)
+DEFAULT_DRIVE_FOLDER_ID = "1JiO8MmKK8t8I-6J4MPUdU3p9_hKfoRCK"
+
 COLUMNS = [
     "Fecha Registro",
     "Apellido y Nombre",
@@ -34,6 +40,8 @@ COLUMNS = [
     "Categoría 2027",
     "Situación",
     "Probable Turno de Escuela",
+    "Pagó Cuota Enero ($ 15.000)",
+    "Comprobante Pago",
     "Tutor Responsable",
     "Teléfono Tutor",
     "Obra Social",
@@ -48,24 +56,76 @@ def load_data() -> pd.DataFrame:
     return pd.DataFrame(columns=COLUMNS)
 
 
-def save_to_google_sheet(row: dict) -> bool:
-    """Intenta guardar el registro en la pestaña Preinscripciones de la Planilla Maestra.
-    Requiere configurar `gcp_service_account` en Streamlit Cloud > Settings > Secrets.
-    """
+def get_google_credentials():
     if not (hasattr(st, "secrets") and "gcp_service_account" in st.secrets):
-        return False
-
-    import gspread
+        return None
     from google.oauth2.service_account import Credentials
 
     scopes = [
         "https://www.googleapis.com/auth/spreadsheets",
         "https://www.googleapis.com/auth/drive",
     ]
-    creds = Credentials.from_service_account_info(
+    return Credentials.from_service_account_info(
         dict(st.secrets["gcp_service_account"]),
         scopes=scopes,
     )
+
+
+def safe_filename(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", text.strip())[:40] or "jugador"
+
+
+def save_receipt(uploaded_file, dni: str, categoria: str) -> str:
+    """Guarda la foto/PDF del comprobante localmente y, si hay credenciales,
+    lo sube a la carpeta de Google Drive devolviendo el enlace directo.
+    """
+    if uploaded_file is None:
+        return "No adjuntado"
+
+    ext = Path(uploaded_file.name).suffix.lower() or ".jpg"
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    fname = f"comprobante_{safe_filename(dni)}_{safe_filename(categoria)}_{stamp}{ext}"
+    file_bytes = uploaded_file.getvalue()
+
+    local_path = RECEIPTS_DIR / fname
+    local_path.write_bytes(file_bytes)
+
+    creds = get_google_credentials()
+    if creds is None:
+        return f"Local: {fname}"
+
+    try:
+        from googleapiclient.discovery import build
+        from googleapiclient.http import MediaInMemoryUpload
+
+        folder_id = st.secrets.get("GOOGLE_DRIVE_FOLDER_ID", DEFAULT_DRIVE_FOLDER_ID)
+        drive_service = build("drive", "v3", credentials=creds)
+        media = MediaInMemoryUpload(
+            file_bytes,
+            mimetype=uploaded_file.type or "application/octet-stream",
+            resumable=False,
+        )
+        meta = {"name": fname, "parents": [folder_id]}
+        created = (
+            drive_service.files()
+            .create(body=meta, media_body=media, fields="id, webViewLink")
+            .execute()
+        )
+        return created.get("webViewLink", fname)
+    except Exception as exc:
+        st.warning(
+            f"El comprobante se guardó localmente, pero no se pudo subir a Google Drive ({exc})."
+        )
+        return f"Local: {fname}"
+
+
+def save_to_google_sheet(row: dict) -> bool:
+    creds = get_google_credentials()
+    if creds is None:
+        return False
+
+    import gspread
+
     client = gspread.authorize(creds)
     sheet_id = st.secrets.get("GOOGLE_SHEET_ID", DEFAULT_SHEET_ID)
     tab_name = st.secrets.get("GOOGLE_SHEET_TAB", DEFAULT_TAB_NAME)
@@ -86,7 +146,6 @@ def save_to_google_sheet(row: dict) -> bool:
 
 
 def save_submission(row: dict) -> str:
-    """Guarda en Google Sheets si está conectado; siempre resguarda en CSV local."""
     df = load_data()
     new_df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
     new_df.to_csv(CSV_PATH, index=False)
@@ -136,7 +195,7 @@ def render_payment_box(show_note: bool = True) -> None:
         if show_note:
             st.caption(
                 "Al hacer clic se abrirá Mercado Pago en una pestaña nueva. "
-                "Luego volvé acá para completar y enviar tu planilla."
+                "Luego volvé acá para completar tu planilla y adjuntar el comprobante."
             )
     else:
         st.warning(
@@ -203,6 +262,21 @@ with st.form("form_preinscripcion", clear_on_submit=True):
         )
 
     st.divider()
+    st.markdown("**Estado de pago de la cuota de enero ($ 15.000)**")
+    col_pago, col_file = st.columns(2)
+    with col_pago:
+        pago_cuota = st.radio(
+            "¿Ya abonaste la cuota de socio de enero? *",
+            ["No / Pendiente", "Sí"],
+            horizontal=True,
+        )
+    with col_file:
+        comprobante = st.file_uploader(
+            "Subir foto o PDF del comprobante (opcional)",
+            type=["jpg", "jpeg", "png", "pdf"],
+        )
+
+    st.divider()
     col3, col4 = st.columns(2)
     with col3:
         tutor = st.text_input("Nombre y Apellido de madre/padre/tutor (o contacto) *")
@@ -223,6 +297,7 @@ with st.form("form_preinscripcion", clear_on_submit=True):
         elif not acepta:
             st.warning("Marcá la casilla de confirmación antes de enviar.")
         else:
+            comprobante_ref = save_receipt(comprobante, dni.strip(), categoria_auto)
             registro = {
                 "Fecha Registro": datetime.now().strftime("%d/%m/%Y %H:%M"),
                 "Apellido y Nombre": nombre_jugador.strip(),
@@ -232,6 +307,8 @@ with st.form("form_preinscripcion", clear_on_submit=True):
                 "Categoría 2027": categoria_auto,
                 "Situación": situacion,
                 "Probable Turno de Escuela": turno_escuela,
+                "Pagó Cuota Enero ($ 15.000)": pago_cuota,
+                "Comprobante Pago": comprobante_ref,
                 "Tutor Responsable": tutor.strip(),
                 "Teléfono Tutor": telefono.strip(),
                 "Obra Social": obra_social.strip() or "No informada",

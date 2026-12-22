@@ -2,20 +2,24 @@
 
 Formulario público en **Streamlit** que incluye:
 1. **Paso 1:** Botón de pago de la cuota de socio de enero (**$ 15.000**) con enlace directo a Mercado Pago (`https://mpago.la/266GzN6`).
-2. **Paso 2:** Formulario con asignación automática de categoría (`Naranjita` a `Mayores`), rama (`Masculino`/`Femenino`), probable turno de escuela y guardado automático en la pestaña **Preinscripciones** de tu **Planilla Maestra** en Google Sheets.
+2. **Paso 2:** Formulario con asignación automática de categoría (`Naranjita` a `Mayores`), rama (`Masculino`/`Femenino`), probable turno de escuela, **registro de si abonó la cuota** y **carga de foto o PDF del comprobante de pago**.
 
-## Cómo conectar la app con tu Planilla Maestra en Google Sheets
+## Cómo conectar con tu Planilla Maestra y Google Drive
 
-La app ya apunta al ID de tu planilla (`1a1CX9AqhZzT7l29ZKNmEogUyZEDTeoQm1k7DaTSefTs`) y crea sola la pestaña **`Preinscripciones`** si no existe. Solo falta habilitar el permiso en Streamlit Cloud:
+La app ya apunta a:
+- **Planilla Maestra (pestaña `Preinscripciones`):** `1a1CX9AqhZzT7l29ZKNmEogUyZEDTeoQm1k7DaTSefTs`
+- **Carpeta de comprobantes (`01_Inscripciones_y_Legajos`):** `1JiO8MmKK8t8I-6J4MPUdU3p9_hKfoRCK`
 
-1. En [Google Cloud Console](https://console.cloud.google.com/), creá un proyecto gratuito y habilitá la **Google Sheets API**.
-2. En **IAM y administración > Cuentas de servicio**, creá una cuenta de servicio, generá una **clave JSON** y descargala.
-3. Copiá el correo de la cuenta de servicio (`...@...iam.gserviceaccount.com`) y **compartí tu Planilla Maestra** con ese correo como **Editor**.
-4. En **Streamlit Community Cloud > Settings > Secrets**, pegá el contenido del JSON así:
+Para activarlo en Streamlit Community Cloud:
+1. En [Google Cloud Console](https://console.cloud.google.com/), habilitá **Google Sheets API** y **Google Drive API** en tu proyecto.
+2. En **IAM y administración > Cuentas de servicio**, creá una cuenta de servicio y descargá su **clave JSON**.
+3. Compartí tanto tu **Planilla Maestra** como la carpeta **`01_Inscripciones_y_Legajos`** con el correo de la cuenta de servicio (`...@...iam.gserviceaccount.com`) como **Editor**.
+4. En **Streamlit Cloud > Settings > Secrets**, pegá:
    ```toml
    MERCADO_PAGO_URL = "https://mpago.la/266GzN6"
    GOOGLE_SHEET_ID = "1a1CX9AqhZzT7l29ZKNmEogUyZEDTeoQm1k7DaTSefTs"
    GOOGLE_SHEET_TAB = "Preinscripciones"
+   GOOGLE_DRIVE_FOLDER_ID = "1JiO8MmKK8t8I-6J4MPUdU3p9_hKfoRCK"
 
    [gcp_service_account]
    type = "service_account"
@@ -30,4 +34,4 @@ La app ya apunta al ID de tu planilla (`1a1CX9AqhZzT7l29ZKNmEogUyZEDTeoQm1k7DaTS
    client_x509_cert_url = "..."
    ```
 
-Mientras no configures `[gcp_service_account]`, la app sigue funcionando normalmente y guarda una copia local en `data/preinscripciones_2027.csv`.
+Mientras no configures `[gcp_service_account]`, la app guarda las respuestas en `data/preinscripciones_2027.csv` y los comprobantes en `data/comprobantes/`.
