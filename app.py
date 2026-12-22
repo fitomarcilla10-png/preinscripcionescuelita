@@ -13,13 +13,17 @@ DATA_DIR = Path("data")
 DATA_DIR.mkdir(exist_ok=True)
 CSV_PATH = DATA_DIR / "preinscripciones_2027.csv"
 
-# Pegá acá tu link de pago de Mercado Pago ($ 15.000) o configuralo en Streamlit Cloud > Settings > Secrets como MERCADO_PAGO_URL
+# Link de pago de Mercado Pago ($ 15.000)
 DEFAULT_MP_URL = "https://mpago.la/266GzN6"
 MP_URL = (
     st.secrets.get("MERCADO_PAGO_URL", DEFAULT_MP_URL)
     if hasattr(st, "secrets")
     else DEFAULT_MP_URL
 ).strip()
+
+# ID de la Planilla Maestra Temporada 2027 en Google Sheets
+DEFAULT_SHEET_ID = "1a1CX9AqhZzT7l29ZKNmEogUyZEDTeoQm1k7DaTSefTs"
+DEFAULT_TAB_NAME = "Preinscripciones"
 
 COLUMNS = [
     "Fecha Registro",
@@ -44,10 +48,57 @@ def load_data() -> pd.DataFrame:
     return pd.DataFrame(columns=COLUMNS)
 
 
-def save_submission(row: dict) -> None:
+def save_to_google_sheet(row: dict) -> bool:
+    """Intenta guardar el registro en la pestaña Preinscripciones de la Planilla Maestra.
+    Requiere configurar `gcp_service_account` en Streamlit Cloud > Settings > Secrets.
+    """
+    if not (hasattr(st, "secrets") and "gcp_service_account" in st.secrets):
+        return False
+
+    import gspread
+    from google.oauth2.service_account import Credentials
+
+    scopes = [
+        "https://www.googleapis.com/auth/spreadsheets",
+        "https://www.googleapis.com/auth/drive",
+    ]
+    creds = Credentials.from_service_account_info(
+        dict(st.secrets["gcp_service_account"]),
+        scopes=scopes,
+    )
+    client = gspread.authorize(creds)
+    sheet_id = st.secrets.get("GOOGLE_SHEET_ID", DEFAULT_SHEET_ID)
+    tab_name = st.secrets.get("GOOGLE_SHEET_TAB", DEFAULT_TAB_NAME)
+
+    sh = client.open_by_key(sheet_id)
+    try:
+        ws = sh.worksheet(tab_name)
+    except gspread.WorksheetNotFound:
+        ws = sh.add_worksheet(title=tab_name, rows=1000, cols=len(COLUMNS))
+        ws.append_row(COLUMNS, value_input_option="USER_ENTERED")
+
+    existing_headers = ws.row_values(1)
+    if not existing_headers:
+        ws.append_row(COLUMNS, value_input_option="USER_ENTERED")
+
+    ws.append_row([row[col] for col in COLUMNS], value_input_option="USER_ENTERED")
+    return True
+
+
+def save_submission(row: dict) -> str:
+    """Guarda en Google Sheets si está conectado; siempre resguarda en CSV local."""
     df = load_data()
     new_df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
     new_df.to_csv(CSV_PATH, index=False)
+
+    try:
+        if save_to_google_sheet(row):
+            return "sheet"
+    except Exception as exc:
+        st.warning(
+            f"El registro se guardó localmente, pero no se pudo enviar a Google Sheets ({exc})."
+        )
+    return "csv"
 
 
 def assign_category(birth_date: date) -> str:
@@ -187,8 +238,9 @@ with st.form("form_preinscripcion", clear_on_submit=True):
                 "Observaciones Médicas": obs_medicas.strip() or "Ninguna",
                 "Disponibilidad Horaria": disponibilidad,
             }
-            save_submission(registro)
+            destino = save_submission(registro)
+            detalle = " (ya cargada en la Planilla Maestra)" if destino == "sheet" else ""
             st.success(
                 f"✅ ¡Preinscripción registrada para **{nombre_jugador.strip()}** "
-                f"({categoria_auto} - {rama})! Te esperamos del 27 al 29 de enero."
+                f"({categoria_auto} - {rama}){detalle}! Te esperamos del 27 al 29 de enero."
             )
