@@ -21,6 +21,7 @@ COLUMNS = [
     "Rama",
     "Categoría 2027",
     "Situación",
+    "Probable Turno de Escuela",
     "Tutor Responsable",
     "Teléfono Tutor",
     "Obra Social",
@@ -97,6 +98,17 @@ with st.form("form_preinscripcion", clear_on_submit=True):
             "Situación *",
             ["Continúa del año pasado", "Nuevo ingreso"],
         )
+        turno_escuela = st.selectbox(
+            "Probable turno de escuela *",
+            [
+                "MAÑANA",
+                "TARDE",
+                "NOCHE",
+                "MIXTO(MAÑANA-TARDE)",
+                "MIXTO(TARDE-NOCHE)",
+                "MIXTO(MAÑANA-NOCHE)",
+            ],
+        )
         disponibilidad = st.selectbox(
             "Preferencia horaria",
             ["Sin preferencia", "Turno tarde temprano", "Turno tarde-noche"],
@@ -131,6 +143,7 @@ with st.form("form_preinscripcion", clear_on_submit=True):
                 "Rama": rama,
                 "Categoría 2027": categoria_auto,
                 "Situación": situacion,
+                "Probable Turno de Escuela": turno_escuela,
                 "Tutor Responsable": tutor.strip(),
                 "Teléfono Tutor": telefono.strip(),
                 "Obra Social": obra_social.strip() or "No informada",
